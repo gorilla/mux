@@ -127,8 +127,11 @@ func newRouteRegexp(tpl string, typ regexpType, options routeRegexpOptions) (*ro
 		pattern.WriteByte('$')
 	}
 
-	// Compile full regexp.
+	// Compile full regexp. Hostnames are case-insensitive.
 	patternStr := pattern.String()
+	if typ == regexpTypeHost {
+		patternStr = "(?i)" + patternStr
+	}
 	reg, errCompile := RegexpCompileFunc(patternStr)
 	if errCompile != nil {
 		return nil, errCompile
