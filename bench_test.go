@@ -79,3 +79,28 @@ func BenchmarkManyPathVariables(b *testing.B) {
 		router.ServeHTTP(recorder, notMatchingRequest)
 	}
 }
+
+func BenchmarkMuxQuery(b *testing.B) {
+	router := NewRouter()
+	router.Path("/search").Queries("q", "{term}")
+
+	for _, tc := range []struct {
+		name, query, want string
+	}{
+		{"plain", "q=gorilla", "gorilla"},
+		{"escaped", "page=2&sort=date&lang=en&q=gorilla+mux", "gorilla mux"},
+		{"missing", "page=2&sort=date&lang=en&limit=20", ""},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			req := httptest.NewRequest("GET", "/search?"+tc.query, nil)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				var match RouteMatch
+				if router.Match(req, &match) != (tc.want != "") || match.Vars["term"] != tc.want {
+					b.Fatal("unexpected query match")
+				}
+			}
+		})
+	}
+}
