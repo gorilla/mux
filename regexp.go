@@ -7,6 +7,7 @@ package mux
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -191,9 +192,7 @@ func (r *routeRegexp) Match(req *http.Request, match *RouteMatch) bool {
 		host := getHost(req)
 		if r.wildcardHostPort {
 			// Don't be strict on the port match
-			if i := strings.Index(host, ":"); i != -1 {
-				host = host[:i]
-			}
+			host = stripPort(host)
 		}
 		return r.regexp.MatchString(host)
 	}
@@ -343,9 +342,7 @@ func (v routeRegexpGroup) setMatch(req *http.Request, m *RouteMatch, r *Route) {
 			host := getHost(req)
 			if v.host.wildcardHostPort {
 				// Don't be strict on the port match
-				if i := strings.Index(host, ":"); i != -1 {
-					host = host[:i]
-				}
+				host = stripPort(host)
 			}
 			matches := v.host.regexp.FindStringSubmatchIndex(host)
 			if len(matches) > 0 {
@@ -401,6 +398,33 @@ func getHost(r *http.Request) string {
 		return r.URL.Host
 	}
 	return r.Host
+}
+
+// stripPort removes a numeric port from host, handling bracketed IPv6
+// literals. Anything after a colon that is not a valid numeric port is left
+// in place, so a Host like "example.com:@evil.com" does not match
+// "example.com".
+func stripPort(host string) string {
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		if port == "" || allDigits(port) {
+			return h
+		}
+		return host
+	}
+	// A bracketed IPv6 literal without a port, e.g. "[::1]".
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		return host
+	}
+	return host
+}
+
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
 }
 
 func extractVars(input string, matches []int, names []string, output map[string]string) map[string]string {
