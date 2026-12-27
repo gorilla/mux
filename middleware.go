@@ -74,12 +74,31 @@ func CORSMethodMiddleware(r *Router) MiddlewareFunc {
 func getAllMethodsForRoute(r *Router, req *http.Request) ([]string, error) {
 	var allMethods []string
 
+	// Determine which route the router dispatches the request to so that methods
+	// are only collected from routes sharing the same path template. Otherwise a
+	// broader route (e.g. "/api/{resource}") that matches the same path could
+	// advertise its methods, including OPTIONS, for a different route (e.g.
+	// "/api/admin") that intentionally does not handle OPTIONS.
+	matchedTemplate := ""
+	var routerMatch RouteMatch
+	if r.Match(req, &routerMatch) && routerMatch.Route != nil {
+		matchedTemplate, _ = routerMatch.Route.GetPathTemplate()
+	}
+
 	for _, route := range r.routes {
 		var match RouteMatch
 		if route.Match(req, &match) || match.MatchErr == ErrMethodMismatch {
+			if matchedTemplate != "" {
+				template, err := route.GetPathTemplate()
+				if err != nil || template != matchedTemplate {
+					continue
+				}
+			}
+
 			methods, err := route.GetMethods()
 			if err != nil {
-				return nil, err
+				// Routes without method matchers contribute no methods.
+				continue
 			}
 
 			allMethods = append(allMethods, methods...)
