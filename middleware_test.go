@@ -536,6 +536,32 @@ func TestCORSMethodMiddleware(t *testing.T) {
 			expectedResponse:                        "b",
 		},
 		{
+			name: "does not advertise methods from another route matching the same path",
+			registerRoutes: func(r *Router) {
+				r.HandleFunc("/api/admin", stringHandler("admin")).Methods(http.MethodDelete)
+				r.HandleFunc("/api/{resource}", stringHandler("res")).Methods(http.MethodGet, http.MethodOptions)
+			},
+			requestMethod: "OPTIONS",
+			requestPath:   "/api/admin",
+			requestHeader: http.Header{
+				"Access-Control-Request-Method": []string{"DELETE"},
+				"Origin":                        []string{"http://example.com"},
+			},
+			expectedAccessControlAllowMethodsHeader: "GET,OPTIONS",
+			expectedResponse:                        "res",
+		},
+		{
+			name: "ignores matching routes without method matchers",
+			registerRoutes: func(r *Router) {
+				r.HandleFunc("/foo", stringHandler("a")).Methods(http.MethodGet, http.MethodOptions)
+				r.HandleFunc("/foo", stringHandler("b"))
+			},
+			requestMethod:                           "OPTIONS",
+			requestPath:                             "/foo",
+			expectedAccessControlAllowMethodsHeader: "GET,OPTIONS",
+			expectedResponse:                        "a",
+		},
+		{
 			name: "does not set methods from unmatching routes",
 			registerRoutes: func(r *Router) {
 				r.HandleFunc("/foo", stringHandler("c")).Methods(http.MethodDelete)
