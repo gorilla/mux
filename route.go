@@ -263,6 +263,22 @@ func (r *Route) addRegexpMatcher(tpl string, typ regexpType) error {
 	if err != nil {
 		return err
 	}
+	// A single template must not repeat a variable name: extraction
+	// would silently keep only the last value. This also covers a
+	// path template concatenated onto an existing (subrouter) path.
+	for i, name := range rr.varsN {
+		if err = uniqueVars([]string{name}, rr.varsN[i+1:]); err != nil {
+			return err
+		}
+	}
+	// A query variable must not reuse a path variable. The reverse
+	// order is already rejected by the queries loop below when the
+	// path matcher is added after the query matcher.
+	if typ == regexpTypeQuery && r.regexp.path != nil {
+		if err = uniqueVars(rr.varsN, r.regexp.path.varsN); err != nil {
+			return err
+		}
+	}
 	for _, q := range r.regexp.queries {
 		if err = uniqueVars(rr.varsN, q.varsN); err != nil {
 			return err
