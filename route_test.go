@@ -152,3 +152,59 @@ func TestRouteMetadata(t *testing.T) {
 		router.ServeHTTP(rw, req)
 	})
 }
+
+func TestDuplicatedRouteVariables(t *testing.T) {
+	tests := []struct {
+		name  string
+		route *Route
+	}{
+		{
+			name:  "query variable reuses path variable",
+			route: NewRouter().NewRoute().Path("/{id}").Queries("x", "{id}"),
+		},
+		{
+			name:  "path variable reuses query variable",
+			route: NewRouter().NewRoute().Queries("x", "{id}").Path("/{id}"),
+		},
+		{
+			name:  "variable repeated within one path template",
+			route: NewRouter().NewRoute().Path("/{id}/{id}"),
+		},
+		{
+			name:  "variable repeated within one host template",
+			route: NewRouter().NewRoute().Host("{sub}.{sub}.example.com"),
+		},
+		{
+			name:  "variable repeated across concatenated paths",
+			route: NewRouter().PathPrefix("/{id}").Subrouter().NewRoute().Path("/{id}"),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := test.route.GetError(); err == nil {
+				t.Errorf("Expected error for duplicated variable names, got nil")
+			}
+		})
+	}
+
+	// Distinct names across path and query remain valid and both
+	// values are extracted.
+	router := NewRouter()
+	route := router.NewRoute().Path("/{id}").Queries("x", "{q}").
+		HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	if err := route.GetError(); err != nil {
+		t.Fatalf("Expected no error for distinct variable names, got %v", err)
+	}
+	req, err := http.NewRequest("GET", "http://example.com/pathval?x=queryval", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var match RouteMatch
+	if !router.Match(req, &match) {
+		t.Fatal("Expected route to match")
+	}
+	if match.Vars["id"] != "pathval" || match.Vars["q"] != "queryval" {
+		t.Errorf("Expected id=pathval and q=queryval, got %v", match.Vars)
+	}
+}
